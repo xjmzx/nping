@@ -14,27 +14,69 @@ function isRelayUrl(s: unknown): s is string {
 
 // ── export ───────────────────────────────────────────────────────────────
 
-export function exportJson(urls: string[]): string {
-  const relays = urls.map((u) => u.trim()).filter(Boolean);
-  return JSON.stringify({ app: "nping", version: 1, relays }, null, 2) + "\n";
+/** A relay as the list holds it: the url, plus the country code that puts it
+ *  on the map view (blank when it has none). */
+export interface RelayEntry {
+  url: string;
+  /** Country code, e.g. "DE". Blank, or anything the map can't place, simply
+   *  leaves the relay off it. */
+  location: string;
+}
+
+/** The export file.
+ *
+ *  Version 1 was a plain array of urls and is still what's written while no
+ *  relay has a location: a file that gains nothing from the new shape keeps
+ *  the old one, so adding this feature doesn't mark every existing export as
+ *  out of date, and a file written here still opens anywhere v1 did. The
+ *  moment a location is set, the file becomes version 2 and carries objects.
+ *  `parseImport` reads both, in either version. */
+export function exportJson(relays: RelayEntry[]): string {
+  const rows = relays
+    .map((r) => ({ url: r.url.trim(), location: r.location.trim().toUpperCase() }))
+    .filter((r) => r.url !== "");
+  if (rows.every((r) => r.location === "")) {
+    return (
+      JSON.stringify({ app: "nping", version: 1, relays: rows.map((r) => r.url) }, null, 2) + "\n"
+    );
+  }
+  return (
+    JSON.stringify(
+      {
+        app: "nping",
+        version: 2,
+        relays: rows.map((r) => (r.location ? { url: r.url, location: r.location } : { url: r.url })),
+      },
+      null,
+      2,
+    ) + "\n"
+  );
 }
 
 // ── import ───────────────────────────────────────────────────────────────
 
-/** Pull relay urls out of any of the shapes worth accepting:
- *  - nping's own export  `{ "relays": ["wss://…", …] }`
- *  - a plain array       `["wss://…", …]` (or `[{ "url": "wss://…" }, …]`)
+/** Pull relays out of any of the shapes worth accepting:
+ *  - nping's own export, v1  `{ "relays": ["wss://…", …] }`
+ *  - nping's own export, v2  `{ "relays": [{ "url": "wss://…", "location": "DE" }, …] }`
+ *  - a plain array           `["wss://…", …]` (or `[{ "url": "wss://…" }, …]`)
  *  - a NIP-65 kind-10002 event, or just its tags — `["r", "wss://…", …]`
- *  Anything that isn't a ws(s):// url is ignored. Throws on invalid JSON or
- *  when nothing usable is found. */
-export function parseImport(text: string): string[] {
+ *  Anything that isn't a ws(s):// url is ignored, and a relay with no usable
+ *  location gets a blank one. Throws on invalid JSON or when nothing usable
+ *  is found. */
+export function parseImport(text: string): RelayEntry[] {
   const data: unknown = JSON.parse(text);
-  const out: string[] = [];
+  const out: RelayEntry[] = [];
   const take = (v: unknown) => {
-    if (isRelayUrl(v)) out.push(v.trim());
-    else if (Array.isArray(v) && v[0] === "r" && isRelayUrl(v[1])) out.push(v[1].trim());
-    else if (v && typeof v === "object" && isRelayUrl((v as { url?: unknown }).url))
-      out.push((v as { url: string }).url.trim());
+    if (isRelayUrl(v)) out.push({ url: v.trim(), location: "" });
+    else if (Array.isArray(v) && v[0] === "r" && isRelayUrl(v[1]))
+      out.push({ url: v[1].trim(), location: "" });
+    else if (v && typeof v === "object" && isRelayUrl((v as { url?: unknown }).url)) {
+      const o = v as { url: string; location?: unknown };
+      out.push({
+        url: o.url.trim(),
+        location: typeof o.location === "string" ? o.location.trim().toUpperCase() : "",
+      });
+    }
   };
   if (Array.isArray(data)) data.forEach(take);
   else if (data && typeof data === "object") {

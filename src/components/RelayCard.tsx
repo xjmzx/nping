@@ -2,16 +2,31 @@ import { Plug, Radio, Info, Lock, Coins } from "lucide-react";
 import { cn } from "../lib/cn";
 import type { Status } from "./StatusDot";
 import type { RelayProbe } from "../lib/tauri";
-import { Card, CardHeader, CheckedAt, Checks, Detail, ErrorText, RowActions, StageRow } from "./Card";
+import {
+  Card,
+  CardHeader,
+  CheckedAt,
+  Checks,
+  Detail,
+  ErrorText,
+  LocationField,
+  RowActions,
+  StageRow,
+} from "./Card";
 
 interface Props {
   url: string;
+  /** Country code typed for this relay; blank falls back to `inherited`. */
+  location: string;
+  /** Country code of a host that checks this relay, if there is one. */
+  inheritedLocation?: string;
   probe?: RelayProbe;
   checking: boolean;
   /** When `probe` was taken (epoch ms). */
   checkedAt?: number;
   now: number;
   onChange: (url: string) => void;
+  onLocationChange: (location: string) => void;
   onCheck: () => void;
   onRemove: () => void;
 }
@@ -24,7 +39,19 @@ export function overallStatus(probe: RelayProbe | undefined, checking: boolean):
   return "ok";
 }
 
-export function RelayCard({ url, probe, checking, checkedAt, now, onChange, onCheck, onRemove }: Props) {
+export function RelayCard({
+  url,
+  location,
+  inheritedLocation,
+  probe,
+  checking,
+  checkedAt,
+  now,
+  onChange,
+  onLocationChange,
+  onCheck,
+  onRemove,
+}: Props) {
   const pending = checking && !probe;
   const step = (s: Status): Status => (checking ? "checking" : !probe ? "idle" : s);
   const connectStatus = step(probe?.connectOk ? "ok" : "fail");
@@ -59,6 +86,11 @@ export function RelayCard({ url, probe, checking, checkedAt, now, onChange, onCh
             "border-b border-transparent focus:border-accent/50 focus:outline-none",
             "placeholder:text-muted/50 py-0.5",
           )}
+        />
+        <LocationField
+          value={location}
+          inherited={inheritedLocation}
+          onChange={onLocationChange}
         />
       </CardHeader>
 

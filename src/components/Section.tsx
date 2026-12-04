@@ -2,7 +2,17 @@
 // scrolling main area, and the footer — plus the header controls they share.
 
 import type { ReactNode } from "react";
-import { FileInput, LayoutGrid, List, Plus, Zap } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  FileInput,
+  Globe,
+  Grid2x2,
+  LayoutGrid,
+  List,
+  Plus,
+  Zap,
+} from "lucide-react";
 import { cn } from "../lib/cn";
 import type { Toast, View } from "../lib/ui";
 
@@ -50,7 +60,9 @@ export function ViewToggle({ view, onChange }: { view: View; onChange: (v: View)
       {(
         [
           ["cards", LayoutGrid, "Card view"],
+          ["cards4", Grid2x2, "Four larger cards — easier to read"],
           ["list", List, "List view — one line each"],
+          ["map", Globe, "Map view — where in the world they are"],
         ] as const
       ).map(([v, Icon, label]) => (
         <button
@@ -65,6 +77,44 @@ export function ViewToggle({ view, onChange }: { view: View; onChange: (v: View)
           <Icon size={16} />
         </button>
       ))}
+    </div>
+  );
+}
+
+/** The card views' page control, in the footer. Shown only when there's more
+ *  than one page. Both sections use it: the `cards4` view pages at four, so
+ *  Hosts needs a pager too — it had none while its cards were never paged. */
+export function Pager({
+  page,
+  pageCount,
+  onPage,
+}: {
+  /** Zero-based. */
+  page: number;
+  pageCount: number;
+  onPage: (page: number) => void;
+}) {
+  return (
+    <div className="ml-auto flex items-center gap-1 font-mono tabular-nums">
+      <button
+        onClick={() => onPage(page - 1)}
+        disabled={page === 0}
+        title="Previous page (PageUp)"
+        className="p-1 rounded-md hover:text-fg hover:bg-fg/5 disabled:opacity-30 transition-colors"
+      >
+        <ChevronLeft size={16} />
+      </button>
+      <span>
+        {page + 1} / {pageCount}
+      </span>
+      <button
+        onClick={() => onPage(page + 1)}
+        disabled={page === pageCount - 1}
+        title="Next page (PageDown)"
+        className="p-1 rounded-md hover:text-fg hover:bg-fg/5 disabled:opacity-30 transition-colors"
+      >
+        <ChevronRight size={16} />
+      </button>
     </div>
   );
 }

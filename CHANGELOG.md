@@ -1,5 +1,63 @@
 # Changelog
 
+## v0.5.0 — 2026-12-05
+
+### Added — a four-card view
+
+A third way to see the list, in both sections: four larger cards, two by two,
+drawn 1.25× for readability. It pages at four whatever the window width —
+that is the point of it, where the ordinary card view fills the width and
+pages at two rows.
+
+The scale is CSS `zoom` on the grid rather than a type scale. A font-size
+scale moves the text and leaves the pixel-sized lucide icons and the handful
+of `text-[11px]` literals where they were; `zoom` takes the text, icons,
+padding, gaps and hairline borders together, so the card keeps the
+proportions it was designed with.
+
+Hosts had never paged its cards and still doesn't in the ordinary card view —
+only the four-card view pages there. The page control moved out of the relay
+view into a shared `Pager`.
+
+### Added — a map view
+
+A fourth view: where in the world the relays and hosts are, as pips on a world
+map, coloured by status.
+
+The map is `public/world_map.svg`, carried over from JTX, which took it from
+world-flash — a 2003 Flash 5 movie salvaged as vectors. It is one
+`<path fill="currentColor">` over a 1294.55 × 719.05 viewBox, so the webview
+draws it directly: none of JTX's SVG parsing or Canvas drawing has an
+equivalent here, and the land takes the theme's colour by itself. It is
+fetched once at runtime rather than bundled, so it costs the JS nothing.
+
+`src/lib/geo.ts` ports JTX's `GallProjection.swift` — Gall stereographic,
+with the constants fitted against this map in Sept 2026. Checked against the
+map's own documented edges: all four land within a quarter of a pixel.
+
+**Locations are typed, not looked up.** A host already had its country code;
+relays now have one too, in the card header, with a pin that lights when the
+code will actually place it — so `UK`, which is not a country code, is
+visible as a mistake instead of quietly missing from the map. A relay with
+nothing typed takes the location of a host that checks it, so a relay you run
+places itself. Nothing is probed or sent anywhere to work out where a machine
+is, which is the same promise the host notes have always made.
+
+Relay locations are stored beside the list, keyed by url like the results
+already were, so the saved relay list needs no migration.
+
+Several machines in one country fan onto a small ring with a leader line back
+to the country's point, rather than hiding one another. Anything with no
+country code the map knows is named underneath it instead of being dropped.
+
+### Changed — the relay export carries locations
+
+The export becomes version 2, `relays: [{ url, location }]`, **once any relay
+has a location**. While none has, it stays version 1 and byte-identical to
+what it wrote before — so adding this doesn't mark every existing export as
+out of date. Import reads both versions, plain arrays and NIP-65 tags as
+before.
+
 ## v0.4.5 — 2026-11-24
 
 ### Added — update check on the version chip

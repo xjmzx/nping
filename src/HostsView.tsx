@@ -3,6 +3,7 @@ import { Server } from "lucide-react";
 import { cn } from "./lib/cn";
 import { exportRelays, importRelays, probeHost, probeRelay, type HostProbe } from "./lib/tauri";
 import {
+  HOSTS_STORAGE_KEY,
   NEW_HOST,
   exportJson,
   hostKey,
@@ -19,17 +20,19 @@ import {
   renewalText,
 } from "./lib/hosts";
 import { compareValues } from "./lib/relays";
-import { useColumns, useNow, useSort, useStoredView, useToast } from "./lib/ui";
+import { cardsPerPage, isCardView, useColumns, useNow, useSort, useStoredView, useToast } from "./lib/ui";
 import { hostColumns, hostSortValue, type HostItem, type HostSortKey } from "./components/HostTable";
 import { HostCard, hostOverall } from "./components/HostCard";
 import { CardGrid, RowActions } from "./components/Card";
 import { DataTable } from "./components/DataTable";
+import { WorldMap, type MapMarker } from "./components/WorldMap";
 import {
   AddButton,
   CheckAllButton,
   Counts,
   Empty,
   ImportButton,
+  Pager,
   Section,
   ToastText,
   ViewToggle,
@@ -38,7 +41,8 @@ import {
 import { ExportButton, SyncStatus } from "./components/SyncStatus";
 import { useExportSync } from "./lib/sync";
 
-const STORAGE_KEY = "nping.hosts";
+// The key itself lives in lib/hosts.ts, which the relay view reads too.
+const STORAGE_KEY = HOSTS_STORAGE_KEY;
 const VIEW_KEY = "nping.hostsView";
 // Last result per host id — kept apart from the list so an export never
 // carries results, and a corrupt entry can't lose the hosts themselves.
@@ -84,6 +88,7 @@ export default function HostsView({ brand }: { brand: ReactNode }) {
   const { sortKey, sortDir, onSort } = useSort<HostSortKey>();
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [toast, setToast] = useToast();
+  const [page, setPage] = useState(0);
   const now = useNow();
   const wide = useColumns() > 1;
 
@@ -182,6 +187,9 @@ export default function HostsView({ brand }: { brand: ReactNode }) {
   const addRow = useCallback(() => {
     const id = newId();
     setRows((rs) => [...rs, { ...NEW_HOST, id }]);
+    // Jump to the page the new card lands on; the clamp effect pins it to the
+    // last page once rows update.
+    setPage(Number.MAX_SAFE_INTEGER);
     setEditingId(id);
     setExpandedId(id);
   }, []);
@@ -253,6 +261,31 @@ export default function HostsView({ brand }: { brand: ReactNode }) {
   }, [rows, results, checking, sortKey, sortDir, now]);
 
   const columns = useMemo(() => hostColumns(now), [now]);
+
+  // The cards view shows every host, as it always has; only the four-card
+  // view pages. PageUp / PageDown flip pages there, as in Relays.
+  const pageSize = cardsPerPage(view, Infinity);
+  const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
+  const safePage = Math.min(page, pageCount - 1);
+  const visibleItems =
+    pageSize === Infinity ? items : items.slice(safePage * pageSize, (safePage + 1) * pageSize);
+
+  useEffect(() => {
+    if (page !== safePage) setPage(safePage);
+  }, [page, safePage]);
+
+  useEffect(() => {
+    if (!isCardView(view) || pageCount < 2) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement) return;
+      if (e.key === "PageDown") setPage((p) => Math.min(p + 1, pageCount - 1));
+      else if (e.key === "PageUp") setPage((p) => Math.max(p - 1, 0));
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pageCount, view]);
 
   // Annual cost per currency, and the renewal that comes up next.
   const money = useMemo(() => {
@@ -340,6 +373,9 @@ export default function HostsView({ brand }: { brand: ReactNode }) {
           )}
           <SyncStatus savedFlash={sync.savedFlash} stale={sync.stale} record={sync.record} />
           <ToastText toast={toast} />
+          {isCardView(view) && pageCount > 1 && (
+            <Pager page={safePage} pageCount={pageCount} onPage={setPage} />
+          )}
         </>
       }
     >
@@ -350,6 +386,17 @@ export default function HostsView({ brand }: { brand: ReactNode }) {
             No hosts. Click <span className="text-fg">Add</span> or import a JSON list.
           </span>
         </Empty>
+      ) : view === "map" ? (
+        <WorldMap
+          markers={items.map(
+            (it): MapMarker => ({
+              id: it.row.id,
+              label: it.row.name.trim() || it.row.host.trim() || "untitled",
+              status: it.status,
+              location: it.row.notes.location,
+            }),
+          )}
+        />
       ) : view === "list" ? (
         <DataTable
           columns={columns}
@@ -374,8 +421,8 @@ export default function HostsView({ brand }: { brand: ReactNode }) {
           expanded={card}
         />
       ) : (
-        <CardGrid>
-          {items.map((it) => (
+        <CardGrid big={view === "cards4"}>
+          {visibleItems.map((it) => (
             <Fragment key={it.row.id}>{card(it)}</Fragment>
           ))}
         </CardGrid>

@@ -1,27 +1,31 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { RotateCcw, ChevronLeft, ChevronRight, Search, X } from "lucide-react";
+import { RotateCcw, Search, X } from "lucide-react";
 import { cn } from "./lib/cn";
 import { exportRelays, importRelays, probeRelay, type RelayProbe } from "./lib/tauri";
 import {
   compareValues,
   exportJson,
+  type RelayEntry,
   matchesSearch,
   parseImport,
   relayKey,
   sortValue,
   type SortKey,
 } from "./lib/relays";
-import { useColumns, useNow, useSort, useStoredView, useToast } from "./lib/ui";
+import { cardsPerPage, isCardView, useColumns, useNow, useSort, useStoredView, useToast } from "./lib/ui";
+import { relayLocationsFromHosts } from "./lib/hosts";
 import { RelayCard, overallStatus } from "./components/RelayCard";
 import { RELAY_COLUMNS, type RelayItem } from "./components/RelayTable";
 import { CardGrid, RowActions } from "./components/Card";
 import { DataTable } from "./components/DataTable";
+import { WorldMap, type MapMarker } from "./components/WorldMap";
 import {
   AddButton,
   CheckAllButton,
   Counts,
   Empty,
   ImportButton,
+  Pager,
   Section,
   ToastText,
   ToolButton,
@@ -42,6 +46,10 @@ const VIEW_KEY = "nping.view";
 // Last result per relay url, so a restart doesn't blank the list. Keyed by
 // url (not row id — ids are per session), kept apart from the list itself.
 const RESULTS_KEY = "nping.relayResults";
+// Country code per relay, keyed by url like the results above rather than
+// stored in the list itself: `nping.relays` keeps its plain array of urls, so
+// nothing has to migrate and a relay removed and added back keeps its place.
+const PLACES_KEY = "nping.relayPlaces";
 // One-shot: relay.fizx.uk was decommissioned (its host no longer resolves), so
 // a list saved while it was a default drops it once. Flagged so a relay you
 // add back by hand afterwards is left alone — this is a tester.
@@ -82,6 +90,19 @@ function loadInitial() {
 interface Row {
   id: string;
   url: string;
+  /** Country code typed on the card. Blank means "ask the host list", and if
+   *  that has nothing either the relay stays off the map. */
+  location: string;
+}
+
+function loadPlaces(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(PLACES_KEY);
+    const v = raw ? (JSON.parse(raw) as Record<string, string>) : null;
+    return v && typeof v === "object" ? v : {};
+  } catch {
+    return {};
+  }
 }
 
 function newId(): string {
@@ -100,13 +121,15 @@ function loadRows(): Row[] {
         localStorage.setItem(FIZX_DROPPED_KEY, "1");
       }
       if (Array.isArray(urls) && urls.length) {
-        return urls.map((url) => ({ id: newId(), url }));
+        const places = loadPlaces();
+        return urls.map((url) => ({ id: newId(), url, location: places[relayKey(url)] ?? "" }));
       }
     }
   } catch {
     /* fall through to defaults */
   }
-  return DEFAULT_RELAYS.map((url) => ({ id: newId(), url }));
+  const places = loadPlaces();
+  return DEFAULT_RELAYS.map((url) => ({ id: newId(), url, location: places[relayKey(url)] ?? "" }));
 }
 
 /** The relay tester: nping's original view. `brand` is the shared left side of
@@ -143,6 +166,7 @@ export default function RelaysView({ brand }: { brand: ReactNode }) {
         return {
           id: r.id,
           url: r.url,
+          location: r.location,
           probe,
           checking: isChecking,
           status: overallStatus(probe, isChecking),
@@ -165,8 +189,9 @@ export default function RelaysView({ brand }: { brand: ReactNode }) {
   }, [rows, probes, checkedAt, checking, query, sortKey, sortDir]);
 
   // Wide windows page two rows of cards at a time (6 at 3 columns); the
-  // single-column default window just scrolls.
-  const pageSize = cols > 1 ? cols * 2 : Infinity;
+  // single-column default window just scrolls. The four-card view always
+  // pages at four.
+  const pageSize = cardsPerPage(view, cols > 1 ? cols * 2 : Infinity);
   const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
   const safePage = Math.min(page, pageCount - 1);
   const visibleItems =
@@ -187,7 +212,7 @@ export default function RelaysView({ brand }: { brand: ReactNode }) {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return;
       if (e.key === "/") searchRef.current?.focus();
-      else if (view !== "cards") return;
+      else if (!isCardView(view)) return;
       else if (e.key === "PageDown") setPage((p) => Math.min(p + 1, pageCount - 1));
       else if (e.key === "PageUp") setPage((p) => Math.max(p - 1, 0));
       else return;
@@ -197,9 +222,14 @@ export default function RelaysView({ brand }: { brand: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [pageCount, view]);
 
-  // Persist the relay list (urls only) whenever it changes.
+  // Persist the relay list (urls only) whenever it changes, and the locations
+  // beside it. Only relays that have one are written, so the map is empty
+  // rather than full of blanks for anyone not using it.
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(rows.map((r) => r.url)));
+    const places: Record<string, string> = {};
+    for (const r of rows) if (r.location.trim()) places[relayKey(r.url)] = r.location.trim();
+    localStorage.setItem(PLACES_KEY, JSON.stringify(places));
   }, [rows]);
 
   useEffect(() => {
@@ -220,7 +250,16 @@ export default function RelaysView({ brand }: { brand: ReactNode }) {
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
 
-  const exported = useMemo(() => exportJson(rows.map((r) => r.url)), [rows]);
+  // Locations the host list already knows, so a relay you also run as a host
+  // places itself. Read when the rows change — switching to this section is
+  // what follows editing a host, so it picks those up without a reload.
+  const inherited = useMemo(() => relayLocationsFromHosts(), [rows]);
+
+  const entries: RelayEntry[] = useMemo(
+    () => rows.map((r) => ({ url: r.url, location: r.location })),
+    [rows],
+  );
+  const exported = useMemo(() => exportJson(entries), [entries]);
   const sync = useExportSync(
     "nping.relaysSync",
     exported,
@@ -268,6 +307,10 @@ export default function RelaysView({ brand }: { brand: ReactNode }) {
       .forEach((r) => void checkOne(r.id));
   }, [checkOne]);
 
+  const updateLocation = useCallback((id: string, location: string) => {
+    setRows((rs) => rs.map((r) => (r.id === id ? { ...r, location } : r)));
+  }, []);
+
   const updateUrl = useCallback((id: string, url: string) => {
     setRows((rs) => rs.map((r) => (r.id === id ? { ...r, url } : r)));
     // The stored probe is for the old url — drop it so the card resets.
@@ -281,7 +324,7 @@ export default function RelaysView({ brand }: { brand: ReactNode }) {
 
   const addRow = useCallback(() => {
     const id = newId();
-    setRows((rs) => [...rs, { id, url: "" }]);
+    setRows((rs) => [...rs, { id, url: "", location: "" }]);
     // Jump to the page the new card lands on (clamped once rows update), and
     // in the list view open its card so the url can be typed.
     setPage(Number.MAX_SAFE_INTEGER);
@@ -290,7 +333,7 @@ export default function RelaysView({ brand }: { brand: ReactNode }) {
 
   const doExport = useCallback(async () => {
     try {
-      const json = exportJson(rowsRef.current.map((r) => r.url));
+      const json = exportJson(rowsRef.current.map((r) => ({ url: r.url, location: r.location })));
       const path = await exportRelays(json, undefined, syncRef.current.record?.path);
       if (path) {
         syncRef.current.markSynced(json, path, "export");
@@ -307,20 +350,25 @@ export default function RelaysView({ brand }: { brand: ReactNode }) {
     try {
       const file = await importRelays(syncRef.current.record?.path);
       if (file == null) return;
-      const urls = parseImport(file.contents);
+      const incoming = parseImport(file.contents);
       const wasEmpty = rowsRef.current.every((r) => r.url.trim() === "");
       const have = new Set(rowsRef.current.map((r) => relayKey(r.url)));
       const fresh: Row[] = [];
-      for (const url of urls) {
-        const k = relayKey(url);
+      for (const entry of incoming) {
+        const k = relayKey(entry.url);
         if (have.has(k)) continue;
         have.add(k);
-        fresh.push({ id: newId(), url });
+        fresh.push({ id: newId(), url: entry.url, location: entry.location });
       }
       setRows((rs) => [...rs, ...fresh]);
-      if (wasEmpty) syncRef.current.markSynced(exportJson(fresh.map((r) => r.url)), file.path, "import");
+      if (wasEmpty)
+        syncRef.current.markSynced(
+          exportJson(fresh.map((r) => ({ url: r.url, location: r.location }))),
+          file.path,
+          "import",
+        );
       else syncRef.current.rememberPath(file.path);
-      const skipped = urls.length - fresh.length;
+      const skipped = incoming.length - fresh.length;
       setToast({
         text:
           `Imported ${fresh.length} relay${fresh.length === 1 ? "" : "s"}` +
@@ -342,7 +390,12 @@ export default function RelaysView({ brand }: { brand: ReactNode }) {
   }, []);
 
   const resetDefaults = useCallback(() => {
-    setRows(DEFAULT_RELAYS.map((url) => ({ id: newId(), url })));
+    // Keep any location already stored for a default relay, so a reset of the
+    // list behaves like a fresh load rather than silently clearing the map.
+    const places = loadPlaces();
+    setRows(
+      DEFAULT_RELAYS.map((url) => ({ id: newId(), url, location: places[relayKey(url)] ?? "" })),
+    );
     setProbes({});
     setChecking({});
     setPage(0);
@@ -357,11 +410,14 @@ export default function RelaysView({ brand }: { brand: ReactNode }) {
   const card = (it: RelayItem) => (
     <RelayCard
       url={it.url}
+      location={it.location}
+      inheritedLocation={inherited[relayKey(it.url)]}
       probe={it.probe}
       checking={it.checking}
       checkedAt={it.checkedAt}
       now={now}
       onChange={(url) => updateUrl(it.id, url)}
+      onLocationChange={(location) => updateLocation(it.id, location)}
       onCheck={() => void checkOne(it.id)}
       onRemove={() => removeRow(it.id)}
     />
@@ -448,28 +504,8 @@ export default function RelaysView({ brand }: { brand: ReactNode }) {
           <Counts total={rows.length} shown={items.length} noun="relay" {...counts} />
           <SyncStatus savedFlash={sync.savedFlash} stale={sync.stale} record={sync.record} />
           <ToastText toast={toast} />
-          {view === "cards" && pageCount > 1 && (
-            <div className="ml-auto flex items-center gap-1 font-mono tabular-nums">
-              <button
-                onClick={() => setPage(safePage - 1)}
-                disabled={safePage === 0}
-                title="Previous page (PageUp)"
-                className="p-1 rounded-md hover:text-fg hover:bg-fg/5 disabled:opacity-30 transition-colors"
-              >
-                <ChevronLeft size={16} />
-              </button>
-              <span>
-                {safePage + 1} / {pageCount}
-              </span>
-              <button
-                onClick={() => setPage(safePage + 1)}
-                disabled={safePage === pageCount - 1}
-                title="Next page (PageDown)"
-                className="p-1 rounded-md hover:text-fg hover:bg-fg/5 disabled:opacity-30 transition-colors"
-              >
-                <ChevronRight size={16} />
-              </button>
-            </div>
+          {isCardView(view) && pageCount > 1 && (
+            <Pager page={safePage} pageCount={pageCount} onPage={setPage} />
           )}
         </>
       }
@@ -486,6 +522,17 @@ export default function RelaysView({ brand }: { brand: ReactNode }) {
             No relays match <span className="text-fg font-mono">{query}</span>.
           </span>
         </Empty>
+      ) : view === "map" ? (
+        <WorldMap
+          markers={items.map(
+            (it): MapMarker => ({
+              id: it.id,
+              label: it.url.replace(/^wss?:\/\//, "").replace(/\/+$/, ""),
+              status: it.status,
+              location: it.location.trim() || inherited[relayKey(it.url)] || "",
+            }),
+          )}
+        />
       ) : view === "list" ? (
         <DataTable
           columns={RELAY_COLUMNS}
@@ -510,7 +557,7 @@ export default function RelaysView({ brand }: { brand: ReactNode }) {
           expanded={card}
         />
       ) : (
-        <CardGrid>
+        <CardGrid big={view === "cards4"}>
           {visibleItems.map((it) => (
             <Fragment key={it.id}>{card(it)}</Fragment>
           ))}

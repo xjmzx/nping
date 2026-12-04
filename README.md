@@ -15,6 +15,25 @@ indicators and verbatim errors for working out connectivity issues:
 
 The relay list is persisted locally.
 
+## Views
+
+Four, switched top right, remembered per section:
+
+- **Cards** — the full card per entry, filling the width.
+- **Four cards** — the same cards, two by two and drawn larger, for reading
+  at a distance. Always four to a page.
+- **List** — one line each, sortable.
+- **Map** — where they are in the world, by status.
+
+The map places anything with a country code: hosts have one in their notes,
+and relays have one on the card, beside the url. The pin lights when the code
+is one the map knows, so a mistake like `UK` (Britain is `GB`) shows as a
+mistake rather than quietly missing. A relay with nothing typed takes the
+location of a host that checks it. Nothing is looked up or sent anywhere to
+work out where a machine is — the code is typed, like the rest of the notes.
+Machines sharing a country fan out around it; anything unplaceable is named
+under the map.
+
 ## Hosts
 
 The **Hosts** view (server icon, top left) checks whole machines rather than
@@ -63,8 +82,11 @@ machines by JSON export/import.
 Everything lives in the webview's localStorage, under
 `~/.local/share/uk.fizx.nping/localstorage/` on Linux — one file for the
 installed app and a separate one for `make dev` builds, so the two never share
-lists. Keys: `nping.relays`, `nping.hosts`, `nping.hostResults`, `nping.view`,
-`nping.mode`.
+lists. Keys: `nping.relays`, `nping.relayPlaces`, `nping.hosts`,
+`nping.hostResults`, `nping.view`, `nping.mode`.
+
+Relay locations live in `nping.relayPlaces`, keyed by url rather than inside
+the list, so the saved relay list keeps its plain array of urls.
 
 Import and export go through native file dialogs, which start where the last
 export or import was (keys `nping.hostsSync` / `nping.relaysSync`). There's no

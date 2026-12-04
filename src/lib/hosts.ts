@@ -31,6 +31,32 @@ export interface HostNotes {
   renewal: string;
 }
 
+/** Where HostsView keeps the list. Named here so the relay view can read it
+ *  for locations without owning a copy of the key. */
+export const HOSTS_STORAGE_KEY = "nping.hosts";
+
+/** Country code per relay url, taken from the hosts that check that relay.
+ *  A relay you run is usually also one of your hosts, and the host already
+ *  says where it is — so it places itself on the map with nothing typed.
+ *  Keyed the way `relayKey` keys things: lower case, no trailing slash. */
+export function relayLocationsFromHosts(): Record<string, string> {
+  const out: Record<string, string> = {};
+  try {
+    const raw = localStorage.getItem(HOSTS_STORAGE_KEY);
+    if (!raw) return out;
+    const rows: unknown = JSON.parse(raw);
+    if (!Array.isArray(rows)) return out;
+    for (const r of rows as HostRow[]) {
+      const url = r?.relay?.trim?.();
+      const loc = r?.notes?.location?.trim?.().toUpperCase();
+      if (url && loc) out[url.toLowerCase().replace(/\/+$/, "")] = loc;
+    }
+  } catch {
+    /* a broken host list just means no inherited locations */
+  }
+  return out;
+}
+
 export const EMPTY_NOTES: HostNotes = {
   os: "",
   location: "",

@@ -37,12 +37,37 @@ export function useNow(): number {
   return now;
 }
 
-export type View = "cards" | "list";
+/** `cards4` is the readability view: four larger cards, scaled up. It pages
+ *  at four whatever the window width, which is the whole point of it — the
+ *  `cards` view instead fills the width and pages at two rows. */
+export type View = "cards" | "cards4" | "list" | "map";
+
+const VIEWS: readonly View[] = ["cards", "cards4", "list", "map"];
+
+/** The two card views. The list and the map page nothing and have no grid. */
+export function isCardView(view: View): boolean {
+  return view === "cards" || view === "cards4";
+}
+
+function isView(v: unknown): v is View {
+  return typeof v === "string" && (VIEWS as readonly string[]).includes(v);
+}
+
+/** How many cards a page holds. The four-card view is always four; any other
+ *  card view keeps whatever the section does normally, which differs — Relays
+ *  pages two rows of cards, Hosts has never paged at all. Pass that in as
+ *  `normal` (use `Infinity` for "show them all") so adding this view doesn't
+ *  quietly start paging a section that didn't. */
+export function cardsPerPage(view: View, normal: number): number {
+  if (!isCardView(view)) return Infinity;
+  return view === "cards4" ? 4 : normal;
+}
 
 export function useStoredView(key: string): [View, (v: View) => void] {
   const [view, setView] = useState<View>(() => {
     try {
-      return localStorage.getItem(key) === "list" ? "list" : "cards";
+      const v = localStorage.getItem(key);
+      return isView(v) ? v : "cards";
     } catch {
       return "cards";
     }

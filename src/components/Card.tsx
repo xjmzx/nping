@@ -4,15 +4,37 @@
 // line up side by side and a change to one reaches the other.
 
 import type { ReactNode } from "react";
-import { RefreshCw, Trash2 } from "lucide-react";
+import { MapPin, RefreshCw, Trash2 } from "lucide-react";
 import { cn } from "../lib/cn";
 import { shortError } from "../lib/relays";
 import { agoText, clockText } from "../lib/hosts";
 import { StatusDot, type Status } from "./StatusDot";
+import { isPlaceable } from "../lib/geo";
+
+/** How much larger the four-card view draws. CSS `zoom` rather than a type
+ *  scale on purpose: it takes the text, the icons, the padding, the gaps and
+ *  the hairline borders together, so the card keeps exactly the proportions
+ *  it was designed with. A font-size scale would move the text and leave the
+ *  43 pixel-sized lucide icons and the 14 `text-[11px]` literals behind. */
+const BIG_ZOOM = 1.25;
 
 /** One to three columns (lg / xl — the breakpoints in lib/ui.ts). Cards in a
- *  row share its height; each row is as tall as its tallest card. */
-export function CardGrid({ children }: { children: ReactNode }) {
+ *  row share its height; each row is as tall as its tallest card.
+ *
+ *  `big` is the four-card readability view: two columns at most, and the whole
+ *  grid drawn `BIG_ZOOM` larger. Lengths inside a zoomed box are in its own
+ *  scaled units, so the max-width below is 1180 × 1.25 ≈ 1475 real px. */
+export function CardGrid({ big, children }: { big?: boolean; children: ReactNode }) {
+  if (big) {
+    return (
+      <div
+        className="grid gap-3 mx-auto grid-cols-1 max-w-[560px] lg:grid-cols-2 lg:max-w-[1180px]"
+        style={{ zoom: BIG_ZOOM }}
+      >
+        {children}
+      </div>
+    );
+  }
   return (
     <div className="grid gap-3 mx-auto grid-cols-1 max-w-[680px] lg:grid-cols-2 lg:max-w-[1400px] xl:grid-cols-3 xl:max-w-[1880px]">
       {children}
@@ -43,6 +65,58 @@ export function CardHeader({
       <div className="flex-1 min-w-0 flex items-baseline gap-2">{children}</div>
       {actions}
     </div>
+  );
+}
+
+/** The two-letter country code that puts a row on the map view. Sits in the
+ *  card header beside the title.
+ *
+ *  `inherited` is a code found elsewhere for the same thing — for a relay,
+ *  the location of a host that checks it — shown as the placeholder and used
+ *  when nothing is typed. The pin says what will actually happen: lit when
+ *  the row lands on the map, hollow when it doesn't, so a typo like "UK"
+ *  (which is not a country code — Britain is "GB") is visible at a glance
+ *  instead of just quietly missing from the map. */
+export function LocationField({
+  value,
+  inherited,
+  onChange,
+}: {
+  value: string;
+  inherited?: string;
+  onChange: (value: string) => void;
+}) {
+  const effective = value.trim() || inherited || "";
+  const placed = isPlaceable(effective);
+  const title = placed
+    ? value.trim()
+      ? `On the map: ${effective.toUpperCase()}`
+      : `On the map: ${effective.toUpperCase()}, from the host that checks it`
+    : effective
+      ? `${effective.toUpperCase()} isn't a country code this map places`
+      : "Country code — puts this on the map view";
+  return (
+    <span className="flex items-center gap-1 shrink-0" title={title}>
+      <MapPin
+        size={11}
+        className={cn(placed ? "text-accent/70" : "text-muted/40")}
+        strokeWidth={placed ? 2.5 : 2}
+      />
+      <input
+        value={value}
+        maxLength={2}
+        spellCheck={false}
+        placeholder={inherited || "··"}
+        aria-label="Country code"
+        onChange={(e) => onChange(e.target.value.replace(/[^A-Za-z]/g, "").toUpperCase())}
+        className={cn(
+          "w-6 bg-transparent font-mono text-[11px] uppercase tracking-wide",
+          placed ? "text-fg/80" : "text-muted",
+          "border-b border-transparent focus:border-accent/50 focus:outline-none",
+          "placeholder:text-muted/40 py-0.5",
+        )}
+      />
+    </span>
   );
 }
 

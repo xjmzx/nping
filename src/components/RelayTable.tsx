@@ -9,6 +9,8 @@ import { DASH } from "./DataTable";
 export interface RelayItem {
   id: string;
   url: string;
+  /** Country code typed for this relay (blank if none). */
+  location: string;
   probe?: RelayProbe;
   checking: boolean;
   status: Status;
