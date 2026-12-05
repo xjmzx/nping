@@ -27,12 +27,17 @@ Four, switched top right, remembered per section:
   each drawn as an arc.
 
 The map places anything with a country code: hosts have one in their notes,
-and relays have one on the card, beside the url. The pin lights when the code
-is one the map knows, so a mistake like `UK` (Britain is `GB`) shows as a
-mistake rather than quietly missing. A relay with nothing typed takes the
-location of a host that checks it. Nothing is looked up or sent anywhere to
-work out where a machine is — the code is typed, like the rest of the notes.
-Anything unplaceable is named under the map.
+relays have one on the card beside the url. Both fields light a pin when the
+code is one the map knows and say so when it isn't — ISO 3166 is full of
+traps (`UK` is not Britain, which is `GB`; `SW` is neither Sweden nor
+Switzerland, which are `SE` and `CH`), and a wrong code used to mean a
+machine that silently never appeared. Common mix-ups get a suggestion.
+
+A relay with nothing typed takes the location of a host that checks it.
+Nothing is looked up or sent anywhere to work out where a machine is — the
+code is typed, like the rest of the notes. Under the map, machines with no
+code and machines with a code the map can't place are listed separately, the
+second with the offending code beside each name.
 
 A country is one pip on its own point, with the other machines there named
 under it. Zoom in — wheel, double-click, the buttons, or `+` `−` `0` — and

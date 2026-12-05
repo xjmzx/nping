@@ -9,7 +9,7 @@ import { cn } from "../lib/cn";
 import { shortError } from "../lib/relays";
 import { agoText, clockText } from "../lib/hosts";
 import { StatusDot, type Status } from "./StatusDot";
-import { isPlaceable } from "../lib/geo";
+import { isPlaceable, placementProblem } from "../lib/geo";
 
 /** How much larger the four-card view draws. CSS `zoom` rather than a type
  *  scale on purpose: it takes the text, the icons, the padding, the gaps and
@@ -92,9 +92,7 @@ export function LocationField({
     ? value.trim()
       ? `On the map: ${effective.toUpperCase()}`
       : `On the map: ${effective.toUpperCase()}, from the host that checks it`
-    : effective
-      ? `${effective.toUpperCase()} isn't a country code this map places`
-      : "Country code — puts this on the map view";
+    : (placementProblem(effective) ?? "Country code — puts this on the map view");
   return (
     <span className="flex items-center gap-1 shrink-0" title={title}>
       <MapPin

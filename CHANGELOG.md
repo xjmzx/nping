@@ -1,5 +1,35 @@
 # Changelog
 
+## v0.6.1 — 2026-12-05
+
+### Fixed — a wrong country code failed silently
+
+A host's **Location** was a plain text field like the rest of its notes. It
+took `SW` without a murmur, and because `SW` is not an ISO 3166 code — Sweden
+is `SE`, Switzerland `CH` — the machine simply never appeared on the map.
+Nothing anywhere said why. The relay card had a pin that lights on a code the
+map knows; the host field, which is the older of the two and the one the map
+was built on top of, had nothing.
+
+Now the host field has the same pin, turns amber on a code the map can't
+place, and names the problem under itself.
+
+### Fixed — "no country code" was said of machines that had one
+
+The line under the map lumped both faults together, so a host with `SW`
+typed into it was reported as having *no* country code. They are different
+mistakes and now read as different lines: machines with nothing typed stay
+grey, and machines with a code the map can't place are listed in amber with
+the offending code beside each name.
+
+### Added — a suggestion for the usual mix-ups
+
+`SW`, `UK`, `EN`, `SP`, `PO`, `GE`, `NE`, `DN`, `IR`, `JA`, `CS`, `AS` and
+`SZ` now come back with what was probably meant — "try SE for Sweden, CH for
+Switzerland". Where two countries are equally likely, both are offered rather
+than one guessed at. A code that is real but outside the map's centroid list
+gets no suggestion, because there is nothing wrong with it to correct.
+
 ## v0.6.0 — 2026-12-05
 
 ### Fixed — pips sat off their country

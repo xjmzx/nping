@@ -84,6 +84,44 @@ export function isPlaceable(location: string): boolean {
   return location.trim().toUpperCase() in CENTROIDS;
 }
 
+/** Two-letter strings that look like a country code and aren't, with what
+ *  was probably meant. ISO 3166 is full of these — the code is the country's
+ *  name in its own language as often as in English, and "the first two
+ *  letters" is wrong more often than it's right.
+ *
+ *  Only mistakes whose intent is clear enough to name. Where two countries
+ *  are equally likely, both are offered rather than one guessed at. */
+const NEAR_MISSES: Record<string, string> = {
+  EN: "GB",
+  UK: "GB",
+  SW: "SE for Sweden, CH for Switzerland",
+  SZ: "CH for Switzerland (SZ is Eswatini)",
+  SP: "ES",
+  PO: "PL for Poland, PT for Portugal",
+  GE: "DE for Germany (GE is Georgia)",
+  NE: "NL for the Netherlands (NE is Niger)",
+  DN: "DK",
+  IR: "IE for Ireland (IR is Iran)",
+  JA: "JP",
+  CS: "CZ",
+  AS: "AT for Austria, AU for Australia (AS is American Samoa)",
+};
+
+/** What to suggest for a code this map can't place, or null when there's no
+ *  sensible guess. A code that is real but simply isn't in `CENTROIDS` gets
+ *  no suggestion — there is nothing wrong with it to correct. */
+export function suggestCode(location: string): string | null {
+  return NEAR_MISSES[location.trim().toUpperCase()] ?? null;
+}
+
+/** "SW isn't a country code this map places — try SE for Sweden, …" */
+export function placementProblem(location: string): string | null {
+  const code = location.trim().toUpperCase();
+  if (code === "" || isPlaceable(code)) return null;
+  const hint = suggestCode(code);
+  return `${code} isn't a country code this map places${hint ? ` — try ${hint}` : ""}`;
+}
+
 // ── grouping ─────────────────────────────────────────────────────────────
 
 export interface Group<T> {

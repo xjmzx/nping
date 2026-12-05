@@ -9,11 +9,13 @@ import {
   FileText,
   Cpu,
   CalendarClock,
+  MapPin,
 } from "lucide-react";
 import { cn } from "../lib/cn";
 import type { Status } from "./StatusDot";
 import { Card, CardHeader, CheckedAt, Checks, ErrorText, IconButton, RowActions, StageRow } from "./Card";
 import { shortError } from "../lib/relays";
+import { isPlaceable, placementProblem } from "../lib/geo";
 import {
   certStatus,
   dateText,
@@ -645,6 +647,45 @@ function NotesSummary({ notes, now }: { notes: HostNotes; now: number }) {
   );
 }
 
+// Location is the one note the app does something with — it places the host
+// on the map — so it is the one that has to say when it can't. A plain text
+// field took "SW" without a murmur and the machine just quietly never
+// appeared.
+//
+// Declared here and not inside NotesEditor: a component defined in another
+// component's body is a new type every render, so React remounts it and the
+// field loses focus after one keystroke.
+function LocationNote({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const problem = placementProblem(value);
+  const placed = isPlaceable(value);
+  return (
+    <label className="flex flex-col gap-1">
+      <span className="flex items-center gap-1 text-[11px] text-muted">
+        <MapPin
+          size={10}
+          className={placed ? "text-accent/70" : "text-muted/40"}
+          strokeWidth={placed ? 2.5 : 2}
+        />
+        Location
+      </span>
+      <input
+        value={value}
+        maxLength={2}
+        spellCheck={false}
+        placeholder="DE"
+        title="Country code — puts this host on the map view"
+        onChange={(e) => onChange(e.target.value.replace(/[^A-Za-z]/g, "").toUpperCase())}
+        className={cn(
+          "px-2 py-1 rounded bg-surface font-mono text-xs uppercase",
+          problem ? "text-warn" : "text-fg",
+          "placeholder:text-muted/50 focus:outline-none focus:ring-1 focus:ring-accent/50",
+        )}
+      />
+      {problem && <span className="text-[10px] leading-tight text-warn/90">{problem}</span>}
+    </label>
+  );
+}
+
 function NotesEditor({
   notes,
   onChange,
@@ -676,7 +717,7 @@ function NotesEditor({
     <>
       {heading("Specs")}
       {f("OS / version", "os", "Debian 12")}
-      {f("Location", "location", "DE")}
+      <LocationNote value={notes.location} onChange={(location) => onChange({ location })} />
       {f("Memory (MB)", "memoryMb", "2048")}
       {f("Cores", "cores", "2")}
       {f("Storage (GB)", "storageGb", "72")}

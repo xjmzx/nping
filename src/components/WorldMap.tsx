@@ -25,6 +25,7 @@ import {
   groupByLocation,
   isPlaceable,
   loadArcs,
+  suggestCode,
   loadHome,
   locate,
   saveArcs,
@@ -405,6 +406,14 @@ export function WorldMap({
     ? placed.filter((pl) => Math.hypot(pl.at.x - homeAt.x, pl.at.y - homeAt.y) >= MIN_ARC_PX)
     : [];
 
+  // "nothing typed" and "typed, but not a code" are different mistakes.
+  const noCode = unplaced.filter((m) => m.location.trim() === "");
+  const badCode = unplaced.filter((m) => m.location.trim() !== "");
+  // Only suggest when every bad code is the same mistake; two different
+  // wrong codes with one "try …" after them would read as advice for both.
+  const badCodes = new Set(badCode.map((m) => m.location.trim().toUpperCase()));
+  const hintForBad = badCodes.size === 1 ? suggestCode([...badCodes][0]) : null;
+
   const measured = arcList.filter((pl) => pl.ms != null).length;
   const hint = homeBad
     ? `“${homeCode}” isn't a country code this map places`
@@ -580,15 +589,33 @@ export function WorldMap({
         <span className={cn("text-balance", homeBad ? "text-warn" : "text-muted/70")}>{hint}</span>
       </div>
 
-      {unplaced.length > 0 && (
+      {/* Two different faults, and telling them apart is the whole value of
+          the line: one is "you haven't said", the other is "what you said
+          isn't a code" — which read as the same thing until a machine with
+          `SW` typed into it was reported as having no country code. */}
+      {noCode.length > 0 && (
         <p className="shrink-0 text-xs text-muted text-center text-balance">
           <span className="text-muted/70">Not on the map — no country code: </span>
-          {unplaced.map((m, i) => (
+          {noCode.map((m, i) => (
             <span key={m.id}>
               {i > 0 && <span className="text-muted/40"> · </span>}
               <span className="font-mono text-fg/70">{m.label}</span>
             </span>
           ))}
+        </p>
+      )}
+
+      {badCode.length > 0 && (
+        <p className="shrink-0 text-xs text-center text-balance">
+          <span className="text-warn/80">Not on the map — not a country code: </span>
+          {badCode.map((m, i) => (
+            <span key={m.id}>
+              {i > 0 && <span className="text-muted/40"> · </span>}
+              <span className="font-mono text-fg/70">{m.label}</span>
+              <span className="font-mono text-warn/90"> {m.location.trim().toUpperCase()}</span>
+            </span>
+          ))}
+          {hintForBad && <span className="text-muted/70"> — try {hintForBad}</span>}
         </p>
       )}
     </div>
