@@ -388,12 +388,17 @@ export default function HostsView({ brand }: { brand: ReactNode }) {
         </Empty>
       ) : view === "map" ? (
         <WorldMap
+          latencyName="ping"
           markers={items.map(
             (it): MapMarker => ({
               id: it.row.id,
               label: it.row.name.trim() || it.row.host.trim() || "untitled",
               status: it.status,
               location: it.row.notes.location,
+              // The ICMP average, which is a real round trip. A host with
+              // ping switched off, or one that filters it, has none — the arc
+              // is still drawn, at its faintest.
+              latencyMs: it.result?.probe.icmp?.avgMs ?? null,
             }),
           )}
         />

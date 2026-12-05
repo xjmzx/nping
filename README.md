@@ -23,7 +23,8 @@ Four, switched top right, remembered per section:
 - **Four cards** — the same cards, two by two and drawn larger, for reading
   at a distance. Always four to a page.
 - **List** — one line each, sortable.
-- **Map** — where they are in the world, by status.
+- **Map** — where they are in the world, by status, with the round trip to
+  each drawn as an arc.
 
 The map places anything with a country code: hosts have one in their notes,
 and relays have one on the card, beside the url. The pin lights when the code
@@ -31,8 +32,25 @@ is one the map knows, so a mistake like `UK` (Britain is `GB`) shows as a
 mistake rather than quietly missing. A relay with nothing typed takes the
 location of a host that checks it. Nothing is looked up or sent anywhere to
 work out where a machine is — the code is typed, like the rest of the notes.
-Machines sharing a country fan out around it; anything unplaceable is named
-under the map.
+Anything unplaceable is named under the map.
+
+A country is one pip on its own point, with the other machines there named
+under it. Zoom in — wheel, double-click, the buttons, or `+` `−` `0` — and
+once the gap is small enough on the ground to be honest, that pip fans out
+into one per machine. Drag to pan.
+
+**Latency arcs.** Type the country this computer is in, in the `Home` box
+under the map, and an arc is drawn from there to each machine: thicker and
+brighter is a shorter round trip, dashed means nothing has measured one yet.
+For a host that is the ICMP average; for a relay it is the websocket connect,
+which is several trips and a handshake rather than a ping, so the map calls it
+`connect`. A clustered country draws one arc at its slowest, and the arcs
+split with the pips as you zoom in. The toggle beside the zoom buttons turns
+them off without forgetting where you are.
+
+Home is typed for the same reason the rest is: placing you from your own
+address would mean sending it to a geolocation service, and nping doesn't send
+your addresses anywhere.
 
 ## Hosts
 
@@ -83,7 +101,12 @@ Everything lives in the webview's localStorage, under
 `~/.local/share/uk.fizx.nping/localstorage/` on Linux — one file for the
 installed app and a separate one for `make dev` builds, so the two never share
 lists. Keys: `nping.relays`, `nping.relayPlaces`, `nping.hosts`,
-`nping.hostResults`, `nping.view`, `nping.mode`.
+`nping.hostResults`, `nping.view`, `nping.mode`, `nping.home`,
+`nping.mapArcs`.
+
+`nping.home` is the country code the map's arcs start from and `nping.mapArcs`
+is whether they're drawn. Both describe the machine rather than either list,
+so both views read the same two keys, and neither travels in an export.
 
 Relay locations live in `nping.relayPlaces`, keyed by url rather than inside
 the list, so the saved relay list keeps its plain array of urls.

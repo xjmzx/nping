@@ -1,5 +1,65 @@
 # Changelog
 
+## v0.6.0 — 2026-12-05
+
+### Fixed — pips sat off their country
+
+0.5.0 fanned every machine in a country out around its point by a fixed 13
+map units. Near the Netherlands that is **2.4° of latitude**: with two
+machines there, the top pip read 54.5°N and landed in the North Sea off
+Denmark. The map was right and the pips were wrong.
+
+A country now draws **one pip on its exact point**, with the other machines
+named underneath it, each in its own status colour; the pip takes the worst
+status of the group. The fan comes back only once you have zoomed in far
+enough that the gap is worth less than 3.5 map units on the ground — at 10×,
+three Dutch machines sit within 0.18° of the centroid instead of 2.4°.
+
+The projection itself was checked and left alone. Measured against the map's
+own coastlines: Cape Agulhas −0.29°, Land's End −0.09°, Gibraltar +0.36°,
+Cape York −0.47°, Cape Horn −0.84°. That is inside the fit's stated ~1° RMS,
+on a simplified 2003 map.
+
+### Added — zoom and pan
+
+Wheel to zoom about the pointer, drag to pan, double-click to zoom in, and
+`+` `−` `0` or the buttons bottom right. 1× to 12×, clamped so the map can't
+be dragged off its own edges.
+
+Pips, labels, arcs and the fan gap are drawn in screen space, so they keep
+their size at every zoom and only the land scales — the same thing JTX does,
+for the same reason. The buttons zoom about the middle of what is placed
+rather than the middle of the map, which is open Atlantic: zooming there
+walks away from everything you came to look at.
+
+### Added — latency arcs
+
+Type the country this computer is in, in the `Home` box under the map, and
+the map draws an arc from there to every machine. Thicker and brighter is a
+shorter round trip; dashed means nothing has measured one yet. The number
+appears beside each name while the arcs are on.
+
+- A **host** arc is the ICMP average. A **relay** arc is the websocket
+  connect — TCP, TLS and the upgrade, so several trips and a handshake, not a
+  ping. The map calls it `connect` for that reason.
+- A clustered country draws one arc, at the slowest of the machines on that
+  pip, and the arcs split with the pips as you zoom in.
+- Arcs stay out of the status colours on purpose. nping has no view on what
+  latency is acceptable — a server on the far side of the world is slow and
+  perfectly healthy — so an arc never turns amber or red and never
+  contradicts the pip it runs into.
+- An arc is a connection, not a route. It says these two talk and how long
+  the round trip takes, not which way round the world the traffic goes.
+- A machine in your own country has no arc; the home ring is already round
+  its pip.
+
+**Home is typed, like every other location here.** Placing you from your own
+address would mean sending it to a geolocation service, and `hosts.ts`
+promises your notes are never probed or sent anywhere. Two keystrokes is the
+cheaper price. It is kept in `nping.home` and shared by both sections,
+because it describes the machine and not a list; the toggle beside the zoom
+buttons (`nping.mapArcs`) hides the arcs without forgetting it.
+
 ## v0.5.0 — 2026-12-05
 
 ### Added — a four-card view

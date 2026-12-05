@@ -84,58 +84,125 @@ export function isPlaceable(location: string): boolean {
   return location.trim().toUpperCase() in CENTROIDS;
 }
 
-// ── fanning out ──────────────────────────────────────────────────────────
+// ── grouping ─────────────────────────────────────────────────────────────
 
-/** Radius of the ring markers are fanned onto, in map units. */
-const FAN_RADIUS = 13;
-
-export interface Placed<T> {
-  item: T;
-  at: Point;
-  /** The country's own point, before fanning — where the leader line ends. */
+export interface Group<T> {
+  /** Country code, upper case. */
+  code: string;
+  /** The country's point — where the pip belongs. */
   anchor: Point;
+  items: T[];
 }
 
-/** Place items on the map, fanning any that share a country around its
- *  centroid so one never hides another. Two servers in Amsterdam and Rotterdam
- *  are the same point otherwise, and the second would simply not be there. */
-export function spread<T>(items: T[], locationOf: (item: T) => string): {
-  placed: Placed<T>[];
-  unplaced: T[];
-} {
-  const groups = new Map<string, T[]>();
+/** Group items by the country they're in, keeping the order they came in.
+ *  Anything with no code this map places comes back as `unplaced`, to be
+ *  named rather than silently dropped. */
+export function groupByLocation<T>(
+  items: T[],
+  locationOf: (item: T) => string,
+): { groups: Group<T>[]; unplaced: T[] } {
+  const byCode = new Map<string, T[]>();
   const unplaced: T[] = [];
   for (const item of items) {
-    const key = locationOf(item).trim().toUpperCase();
-    if (!(key in CENTROIDS)) {
+    const code = locationOf(item).trim().toUpperCase();
+    if (!isPlaceable(code)) {
       unplaced.push(item);
       continue;
     }
-    const g = groups.get(key);
+    const g = byCode.get(code);
     if (g) g.push(item);
-    else groups.set(key, [item]);
+    else byCode.set(code, [item]);
   }
+  const groups: Group<T>[] = [];
+  for (const [code, list] of byCode) groups.push({ code, anchor: locate(code)!, items: list });
+  return { groups, unplaced };
+}
 
-  const placed: Placed<T>[] = [];
-  for (const [code, group] of groups) {
-    const anchor = locate(code)!;
-    if (group.length === 1) {
-      placed.push({ item: group[0], at: anchor, anchor });
-      continue;
-    }
-    // Start at the top and go clockwise, so the order on screen matches the
-    // order in the list rather than looking shuffled.
-    for (let i = 0; i < group.length; i++) {
-      const angle = (i / group.length) * 2 * Math.PI - Math.PI / 2;
-      placed.push({
-        item: group[i],
-        at: {
-          x: anchor.x + FAN_RADIUS * Math.cos(angle),
-          y: anchor.y + FAN_RADIUS * Math.sin(angle),
-        },
-        anchor,
-      });
-    }
+/** Where the i-th of n pips sits relative to its country's point, on a ring
+ *  of `radius`. Starts at the top and goes clockwise, so the order on screen
+ *  follows the order in the list. */
+export function fanOffset(i: number, n: number, radius: number): Point {
+  if (n === 1) return { x: 0, y: 0 };
+  const angle = (i / n) * 2 * Math.PI - Math.PI / 2;
+  return { x: radius * Math.cos(angle), y: radius * Math.sin(angle) };
+}
+
+// ── the map's own settings ───────────────────────────────────────────────
+
+/** Where this computer is, for the latency arcs. A country code you type
+ *  once; it describes the machine nping runs on, so both sections share it
+ *  and neither owns it.
+ *
+ *  It is typed rather than looked up on purpose. Every IP-geolocation
+ *  service works by being sent an address, and `hosts.ts` promises your
+ *  notes are "never probed or sent anywhere" — a lookup to place you on a
+ *  map would break that for the sake of saving two keystrokes. */
+export const HOME_STORAGE_KEY = "nping.home";
+
+/** Whether the arcs are drawn. Separate from the code so switching them off
+ *  doesn't throw away where you are. */
+export const ARCS_STORAGE_KEY = "nping.mapArcs";
+
+export function loadHome(): string {
+  try {
+    return (localStorage.getItem(HOME_STORAGE_KEY) ?? "").trim().toUpperCase();
+  } catch {
+    return "";
   }
-  return { placed, unplaced };
+}
+
+export function saveHome(code: string): void {
+  const c = code.trim().toUpperCase();
+  try {
+    if (c) localStorage.setItem(HOME_STORAGE_KEY, c);
+    else localStorage.removeItem(HOME_STORAGE_KEY);
+  } catch {
+    /* no stored home just means the field starts empty next time */
+  }
+}
+
+export function loadArcs(): boolean {
+  try {
+    return localStorage.getItem(ARCS_STORAGE_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+export function saveArcs(on: boolean): void {
+  try {
+    localStorage.setItem(ARCS_STORAGE_KEY, on ? "on" : "off");
+  } catch {
+    /* a lost toggle is no loss */
+  }
+}
+
+// ── arcs ─────────────────────────────────────────────────────────────────
+
+/** The control point of a quadratic curve from `a` to `b`, bowed out by
+ *  `bow` of the straight-line distance between them.
+ *
+ *  It always bows towards the top of the map, whichever way round the pair
+ *  is given, so the curve depends on the two points and not on the order
+ *  they arrived in.
+ *
+ *  An arc is a *connection*, not a route: it says these two machines talk to
+ *  each other and how long the round trip takes. It is drawn on the flat map
+ *  between the two country points, so where the real path goes — and which
+ *  way round the world it goes, since this map splits at the Bering Strait —
+ *  is not something it claims to know. */
+export function arcControl(a: Point, b: Point, bow: number): Point {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy);
+  if (len === 0) return { x: a.x, y: a.y };
+  // (dy, -dx) is perpendicular and already `len` long. Its y component is
+  // -dx, so flipping it when the pair runs east-to-west is what keeps every
+  // arc bowing up the map. A due north-south pair has no "up" to bow to and
+  // bows east, which is at least the same every time.
+  const sign = dx >= 0 ? 1 : -1;
+  return {
+    x: a.x + dx / 2 + dy * bow * sign,
+    y: a.y + dy / 2 - dx * bow * sign,
+  };
 }

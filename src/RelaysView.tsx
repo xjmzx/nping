@@ -524,12 +524,18 @@ export default function RelaysView({ brand }: { brand: ReactNode }) {
         </Empty>
       ) : view === "map" ? (
         <WorldMap
+          latencyName="connect"
           markers={items.map(
             (it): MapMarker => ({
               id: it.id,
               label: it.url.replace(/^wss?:\/\//, "").replace(/\/+$/, ""),
               status: it.status,
               location: it.location.trim() || inherited[relayKey(it.url)] || "",
+              // The websocket open, not an ICMP round trip — TCP, TLS and the
+              // upgrade, so several trips plus a handshake. Named "connect" on
+              // the map for that reason: it's the right order of magnitude and
+              // the wrong number to call a ping.
+              latencyMs: it.probe?.connectMs ?? null,
             }),
           )}
         />
