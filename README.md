@@ -1,3 +1,5 @@
+<img src="docs/nping-lockup.svg" alt="nping" width="300">
+
 # nping
 
 A small Nostr relay connectivity tester — part of the **ndisc** suite.
